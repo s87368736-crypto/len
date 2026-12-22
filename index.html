@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>單筒望遠鏡與單手放大鏡 App</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Font Awesome 圖示 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            touch-action: none;
+            user-select: none;
+        }
+
+        /* 單筒望遠鏡的黑色遮罩 (正面觀看樣式) */
+        .binocular-mask {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 50%, transparent 33vw, rgba(10,10,12,0.96) 36vw, #050507 42vw);
+            z-index: 10;
+        }
+
+        /* 橫向螢幕時調整單筒比例 */
+        @media (orientation: landscape) {
+            .binocular-mask {
+                background: radial-gradient(circle at 50% 50%, transparent 33vh, rgba(10,10,12,0.96) 36vh, #050507 42vh);
+            }
+        }
+
+        /* 單筒望遠鏡正面鏡筒與防滑環 */
+        .monocular-body {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 72vw;
+            height: 72vw;
+            max-width: 440px;
+            max-height: 440px;
+            border-radius: 50%;
+            /* 模擬多層鏡頭環、紅圈細節與防滑凹紋 */
+            box-shadow:
+                inset 0 0 0 6px #0f0f12,
+                inset 0 0 0 12px #27272a,
+                inset 0 0 0 15px #09090b,
+                inset 0 0 0 22px #18181b,
+                0 0 0 3px #b91c1c,
+                0 0 0 18px #18181b,
+                0 0 0 24px #09090b,
+                0 0 50px rgba(0,0,0,0.95);
+            pointer-events: none;
+            z-index: 11;
+        }
+
+        /* 鏡筒頂部吊環孔 (參考圖示上方凸起) */
+        .monocular-loop {
+            position: absolute;
+            top: -42px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 68px;
+            height: 36px;
+            background: linear-gradient(180deg, #3f3f46, #18181b);
+            border-radius: 16px 16px 4px 4px;
+            border: 2px solid #09090b;
+            box-shadow: 0 -4px 12px rgba(0,0,0,0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .monocular-loop::after {
+            content: '';
+            width: 30px;
+            height: 16px;
+            background: #050507;
+            border-radius: 999px;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.9);
+        }
+
+        /* 單筒鏡片規格字樣 */
+        .monocular-label {
+            position: absolute;
+            bottom: -48px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            font-family: monospace;
+            font-weight: bold;
+            letter-spacing: 0.08em;
+            color: #e4e4e7;
+            text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+            white-space: nowrap;
+        }
+
+        /* 放大鏡鏡框主體 */
+        #magnifier-lens {
+            width: 190px;
+            height: 190px;
+            border-radius: 50%;
+            border: 10px solid #d4d4d8;
+            box-shadow:
+                0 0 0 3px #52525b,
+                0 15px 35px rgba(0,0,0,0.8),
+                inset 0 0 18px rgba(0,0,0,0.5);
+            overflow: hidden;
+            cursor: grab;
+            z-index: 15;
+            background: #111;
+        }
+        #magnifier-lens:active {
+            cursor: grabbing;
+        }
+
+        /* 放大鏡握把 (加長比例，位於右下方) */
+        .magnifier-handle {
+            position: absolute;
+            width: 28px;
+            height: 270px;
+            background: linear-gradient(90deg, #3f2718, #7c4d2f, #3f2718);
+            border-radius: 14px;
+            top: 50%;
+            left: 50%;
+            transform: rotate(-42deg) translateY(88px);
+            transform-origin: 0 0;
+            box-shadow: 5px 10px 20px rgba(0,0,0,0.7);
+            z-index: 14;
+            pointer-events: none;
+        }
+        /* 握把與鏡框的金屬連接環 */
+        .magnifier-handle::before {
+            content: '';
+            position: absolute;
+            top: -5px;
+            left: -2px;
+            width: 32px;
+            height: 22px;
+            background: linear-gradient(90deg, #71717a, #e4e4e7, #71717a);
+            border-radius: 4px;
+        }
+
+        /* 鏡片反光效果 */
+        .lens-glare {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: linear-gradient(135deg, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0) 40%, rgba(255,255,255,0.1) 100%);
+            pointer-events: none;
+            z-index: 16;
+        }
+
+        /* 自訂滑桿樣式 */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: rgba(255,255,255,0.25);
+            height: 6px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #facc15;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen bg-black text-white">
+
+    <!-- 背景畫面層：相機 Video 或 模擬圖片 -->
+    <div id="viewport" class="relative w-full h-full overflow-hidden">
+        <!-- 主影像 (望遠鏡模式下會縮放此層) -->
+        <video id="camera-stream" class="absolute inset-0 w-full h-full object-cover origin-center transition-transform duration-100" autoplay playsinline muted></video>
+        <img id="mock-bg" src="https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1600&q=80" 
+             class="absolute inset-0 w-full h-full object-cover origin-center transition-transform duration-100 hidden" 
+             alt="模擬風景畫面">
+
+        <!-- 望遠鏡遮罩與準星 -->
+        <div id="binocular-overlay" class="binocular-mask">
+            <!-- 測距比例線 (SVG) -->
+            <svg class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[56vw] max-w-[320px] h-auto pointer-events-none opacity-65 z-[11]" viewBox="0 0 300 120" fill="none" stroke="#facc15" stroke-width="1.2">
+                <!-- 水平主線 -->
+                <line x1="20" y1="60" x2="280" y2="60" stroke-opacity="0.7" />
+                <!-- 垂直主線 -->
+                <line x1="150" y1="15" x2="150" y2="105" stroke-opacity="0.7" />
+                <!-- 水平刻度 -->
+                <line x1="60" y1="53" x2="60" y2="67" />
+                <line x1="90" y1="56" x2="90" y2="64" />
+                <line x1="120" y1="53" x2="120" y2="67" />
+                <line x1="180" y1="53" x2="180" y2="67" />
+                <line x1="210" y1="56" x2="210" y2="64" />
+                <line x1="240" y1="53" x2="240" y2="67" />
+                <!-- 垂直刻度 -->
+                <line x1="144" y1="30" x2="156" y2="30" />
+                <line x1="146" y1="45" x2="154" y2="45" />
+                <line x1="146" y1="75" x2="154" y2="75" />
+                <line x1="144" y1="90" x2="156" y2="90" />
+                <!-- 刻度數值標示 -->
+                <text x="55" y="48" fill="#facc15" font-size="8" font-family="monospace" stroke="none">10</text>
+                <text x="117" y="48" fill="#facc15" font-size="8" font-family="monospace" stroke="none">5</text>
+                <text x="178" y="48" fill="#facc15" font-size="8" font-family="monospace" stroke="none">5</text>
+                <text x="235" y="48" fill="#facc15" font-size="8" font-family="monospace" stroke="none">10</text>
+            </svg>
+
+            <!-- 單筒望遠鏡鏡筒外觀 (正面觀看) -->
+            <div class="monocular-body">
+                <div class="monocular-loop"></div>
+                <div class="monocular-label">
+                    <div class="text-sm text-yellow-400">2000X24</div>
+                    <div class="text-[10px] text-white/75">8000M / 80000M</div>
+                </div>
+            </div>
+
+            <!-- 望遠鏡頂部提示文字 -->
+            <div class="absolute top-6 left-1/2 -translate-x-1/2 text-xs tracking-widest text-yellow-400/80 font-mono bg-black/40 px-3 py-1 rounded-full">
+                MONOCULAR • <span id="bino-zoom-text">2.5x</span>
+            </div>
+        </div>
+
+        <!-- 放大鏡 (包含內部同步放大的影像) -->
+        <div id="magnifier-wrapper" class="absolute z-20 pointer-events-none hidden" style="left: 50%; top: 50%; transform: translate(-50%, -50%);">
+            <div id="magnifier-lens" class="pointer-events-auto relative">
+                <!-- 鏡片內的即時影像 (透過 JS 同步座標與放大) -->
+                <canvas id="lens-canvas" class="w-full h-full block"></canvas>
+                <div class="lens-glare"></div>
+            </div>
+            <div class="magnifier-handle"></div>
+        </div>
+    </div>
+
+    <!-- 頂部狀態與模式提示 -->
+    <div class="fixed top-4 left-4 right-4 z-30 flex justify-between items-center pointer-events-none">
+        <div id="status-badge" class="pointer-events-auto bg-black/60 backdrop-blur-md border border-white/15 px-3 py-1.5 rounded-full text-xs flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse" id="status-dot"></span>
+            <span id="status-text">啟動相機中...</span>
+        </div>
+
+        <!-- 切換模擬圖片/相機按鈕 (方便測試) -->
+        <button id="toggle-source-btn" class="pointer-events-auto bg-black/60 backdrop-blur-md border border-white/15 px-3 py-1.5 rounded-full text-xs hover:bg-white/20 active:scale-95 transition">
+            <i class="fa-solid fa-image mr-1"></i> 使用模擬圖
+        </button>
+    </div>
+
+    <!-- 底部控制面板 -->
+    <div class="fixed bottom-6 left-4 right-4 z-30 flex flex-col items-center gap-4">
+        
+        <!-- 倍率控制滑桿 -->
+        <div class="w-full max-w-xs bg-black/65 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-3 flex items-center gap-3 shadow-2xl">
+            <i class="fa-solid fa-magnifying-glass-minus text-white/70 text-sm"></i>
+            <input type="range" id="zoom-slider" min="1.2" max="5.0" step="0.1" value="2.5" class="flex-1">
+            <i class="fa-solid fa-magnifying-glass-plus text-white/70 text-sm"></i>
+            <span id="zoom-value" class="text-yellow-400 font-mono font-bold text-sm w-10 text-right">2.5x</span>
+        </div>
+
+        <!-- 模式切換按鈕列 -->
+        <div class="bg-black/75 backdrop-blur-xl border border-white/20 p-1.5 rounded-full flex items-center gap-2 shadow-2xl">
+            <button id="btn-binocular" class="px-6 py-3 rounded-full text-sm font-semibold flex items-center gap-2 transition-all bg-yellow-400 text-black shadow-lg">
+                <i class="fa-solid fa-binoculars"></i>
+                單筒望遠鏡
+            </button>
+            <button id="btn-magnifier" class="px-6 py-3 rounded-full text-sm font-semibold flex items-center gap-2 transition-all text-white/80 hover:text-white">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                單手放大鏡
+            </button>
+        </div>
+    </div>
+
+    <!-- 提示訊息框 (替代 alert) -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-zinc-900/90 border border-white/20 text-white text-xs px-4 py-2 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300">
+        提示訊息
+    </div>
+
+    <script>
+        // --- 狀態與 DOM 元素 ---
+        let currentMode = 'binocular'; // 'binocular' 或 'magnifier'
+        let useMockImage = false;
+        let zoomLevel = 2.5;
+        let lensX = window.innerWidth / 2;
+        let lensY = window.innerHeight / 2;
+        let isDragging = false;
+        let animationFrameId = null;
+
+        const videoEl = document.getElementById('camera-stream');
+        const mockBgEl = document.getElementById('mock-bg');
+        const binocularOverlay = document.getElementById('binocular-overlay');
+        const magnifierWrapper = document.getElementById('magnifier-wrapper');
+        const magnifierLens = document.getElementById('magnifier-lens');
+        const lensCanvas = document.getElementById('lens-canvas');
+        const lensCtx = lensCanvas.getContext('2d');
+
+        const btnBinocular = document.getElementById('btn-binocular');
+        const btnMagnifier = document.getElementById('btn-magnifier');
+        const zoomSlider = document.getElementById('zoom-slider');
+        const zoomValue = document.getElementById('zoom-value');
+        const binoZoomText = document.getElementById('bino-zoom-text');
+        const toggleSourceBtn = document.getElementById('toggle-source-btn');
+        const statusText = document.getElementById('status-text');
+        const statusDot = document.getElementById('status-dot');
+        const toast = document.getElementById('toast');
+
+        // 顯示輕量提示訊息
+        function showToast(msg) {
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => toast.classList.add('opacity-0'), 2500);
+        }
+
+        // --- 1. 初始化相機 ---
+        async function startCamera() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                fallbackToMock('裝置不支援相機，已切換為模擬風景圖');
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                videoEl.srcObject = stream;
+                videoEl.classList.remove('hidden');
+                mockBgEl.classList.add('hidden');
+                useMockImage = false;
+                statusText.textContent = '後置相機即時運作中';
+                statusDot.className = 'w-2 h-2 rounded-full bg-green-400 animate-pulse';
+                toggleSourceBtn.innerHTML = '<i class="fa-solid fa-image mr-1"></i> 使用模擬圖';
+            } catch (err) {
+                console.warn('無法存取相機:', err);
+                fallbackToMock('無法開啟相機，已切換為模擬風景圖');
+            }
+        }
+
+        function fallbackToMock(message) {
+            useMockImage = true;
+            videoEl.classList.add('hidden');
+            mockBgEl.classList.remove('hidden');
+            statusText.textContent = '模擬風景模式';
+            statusDot.className = 'w-2 h-2 rounded-full bg-yellow-400';
+            toggleSourceBtn.innerHTML = '<i class="fa-solid fa-camera mr-1"></i> 嘗試開啟相機';
+            if (message) showToast(message);
+        }
+
+        toggleSourceBtn.addEventListener('click', () => {
+            if (useMockImage) {
+                startCamera();
+            } else {
+                fallbackToMock('已切換為模擬風景圖');
+            }
+        });
+
+        // --- 2. 切換望遠鏡與放大鏡模式 ---
+        function setMode(mode) {
+            currentMode = mode;
+            if (mode === 'binocular') {
+                binocularOverlay.style.display = 'block';
+                magnifierWrapper.classList.add('hidden');
+                
+                // 更新按鈕樣式
+                btnBinocular.className = 'px-6 py-3 rounded-full text-sm font-semibold flex items-center gap-2 transition-all bg-yellow-400 text-black shadow-lg';
+                btnMagnifier.className = 'px-6 py-3 rounded-full text-sm font-semibold flex items-center gap-2 transition-all text-white/80 hover:text-white';
+                
+                applyZoom();
+                showToast('單筒望遠鏡模式：調整滑桿改變遠近倍率');
+            } else {
+                binocularOverlay.style.display = 'none';
+                magnifierWrapper.classList.remove('hidden');
+
+                // 還原背景縮放為 1x，由放大鏡鏡片局部放大
+                videoEl.style.transform = 'scale(1)';
+                mockBgEl.style.transform = 'scale(1)';
+
+                // 更新按鈕樣式
+                btnMagnifier.className = 'px-6 py-3 rounded-full text-sm font-semibold flex items-center gap-2 transition-all bg-yellow-400 text-black shadow-lg';
+                btnBinocular.className = 'px-6 py-3 rounded-full text-sm font-semibold flex items-center gap-2 transition-all text-white/80 hover:text-white';
+
+                updateLensPosition(lensX, lensY);
+                showToast('單手放大鏡模式：用手指拖曳移動放大鏡');
+            }
+        }
+
+        btnBinocular.addEventListener('click', () => setMode('binocular'));
+        btnMagnifier.addEventListener('click', () => setMode('magnifier'));
+
+        // --- 3. 倍率縮放控制 ---
+        function applyZoom() {
+            zoomValue.textContent = zoomLevel.toFixed(1) + 'x';
+            binoZoomText.textContent = zoomLevel.toFixed(1) + 'x';
+            if (currentMode === 'binocular') {
+                videoEl.style.transform = `scale(${zoomLevel})`;
+                mockBgEl.style.transform = `scale(${zoomLevel})`;
+            }
+        }
+
+        zoomSlider.addEventListener('input', (e) => {
+            zoomLevel = parseFloat(e.target.value);
+            applyZoom();
+        });
+
+        // --- 4. 放大鏡拖曳互動 (支援觸控與滑鼠) ---
+        function updateLensPosition(x, y) {
+            const margin = 40;
+            lensX = Math.max(margin, Math.min(window.innerWidth - margin, x));
+            lensY = Math.max(margin, Math.min(window.innerHeight - margin, y));
+            magnifierWrapper.style.left = `${lensX}px`;
+            magnifierWrapper.style.top = `${lensY}px`;
+        }
+
+        function onPointerDown(e) {
+            if (currentMode !== 'magnifier') return;
+            isDragging = true;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            updateLensPosition(clientX, clientY);
+        }
+
+        function onPointerMove(e) {
+            if (!isDragging || currentMode !== 'magnifier') return;
+            e.preventDefault();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            updateLensPosition(clientX, clientY);
+        }
+
+        function onPointerUp() {
+            isDragging = false;
+        }
+
+        magnifierLens.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+
+        magnifierLens.addEventListener('touchstart', onPointerDown, { passive: false });
+        window.addEventListener('touchmove', onPointerMove, { passive: false });
+        window.addEventListener('touchend', onPointerUp);
+
+        // --- 5. Canvas 即時繪製放大鏡內部畫面 ---
+        function renderMagnifierLoop() {
+            if (currentMode === 'magnifier') {
+                const lensSize = 190;
+                if (lensCanvas.width !== lensSize || lensCanvas.height !== lensSize) {
+                    lensCanvas.width = lensSize;
+                    lensCanvas.height = lensSize;
+                }
+
+                const source = useMockImage ? mockBgEl : videoEl;
+                const sWidth = useMockImage ? source.naturalWidth : source.videoWidth;
+                const sHeight = useMockImage ? source.naturalHeight : source.videoHeight;
+
+                if (sWidth > 0 && sHeight > 0) {
+                    const vw = window.innerWidth;
+                    const vh = window.innerHeight;
+
+                    // 計算 object-cover 的縮放比例與偏移
+                    const scale = Math.max(vw / sWidth, vh / sHeight);
+                    const drawW = sWidth * scale;
+                    const drawH = sHeight * scale;
+                    const offsetX = (vw - drawW) / 2;
+                    const offsetY = (vh - drawH) / 2;
+
+                    // 對應放大鏡中心點在原始影像上的座標
+                    const imgX = (lensX - offsetX) / scale;
+                    const imgY = (lensY - offsetY) / scale;
+
+                    // 依據 zoomLevel 決定要截取多大範圍的原始畫面
+                    const cropSizeW = (lensSize / scale) / zoomLevel;
+                    const cropSizeH = (lensSize / scale) / zoomLevel;
+
+                    lensCtx.clearRect(0, 0, lensSize, lensSize);
+                    lensCtx.drawImage(
+                        source,
+                        imgX - cropSizeW / 2,
+                        imgY - cropSizeH / 2,
+                        cropSizeW,
+                        cropSizeH,
+                        0,
+                        0,
+                        lensSize,
+                        lensSize
+                    );
+                }
+            }
+            animationFrameId = requestAnimationFrame(renderMagnifierLoop);
+        }
+
+        // --- 視窗尺寸改變時重置放大鏡邊界 ---
+        window.addEventListener('resize', () => {
+            updateLensPosition(lensX, lensY);
+        });
+
+        // --- 啟動應用 ---
+        window.onload = () => {
+            startCamera();
+            applyZoom();
+            renderMagnifierLoop();
+        };
+    </script>
+</body>
+</html>
